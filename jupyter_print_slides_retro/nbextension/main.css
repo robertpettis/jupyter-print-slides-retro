@@ -1,0 +1,235 @@
+/* print_slides_retro — preview overlay and print layout. */
+
+/* ===== Preview overlay (screen) ======================================== */
+
+#psr-root {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  overflow: auto;
+  background: #3b3f45;
+}
+
+body.psr-active {
+  overflow: hidden;
+}
+
+.psr-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 10px 18px;
+  background: #23262b;
+  color: #e8e8e8;
+  font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-size: 13px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.psr-title {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.psr-spacer {
+  flex: 1 1 auto;
+}
+
+.psr-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-weight: 400;
+  cursor: pointer;
+  user-select: none;
+}
+
+.psr-toggle input[type='checkbox'] {
+  margin: 0;
+}
+
+.psr-btn {
+  padding: 5px 14px;
+  border: 1px solid #555;
+  border-radius: 6px;
+  background: #2f333a;
+  color: #e8e8e8;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.psr-btn:hover {
+  background: #3a3f47;
+}
+
+.psr-btn-primary {
+  border-color: #2196f3;
+  background: #2196f3;
+  color: #fff;
+  font-weight: 600;
+}
+
+.psr-btn-primary:hover {
+  background: #1976d2;
+}
+
+/* ===== Slide pages ====================================================== */
+
+.psr-pages {
+  width: 1040px;
+  max-width: 94vw;
+  margin: 28px auto 60px;
+}
+
+.psr-slide {
+  position: relative;
+  box-sizing: border-box;
+  aspect-ratio: 4 / 3; /* grows if content overflows; matches RISE default */
+  padding: 30px 40px 34px;
+  margin-bottom: 26px;
+  background: #fff;
+  border-radius: 3px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+.psr-pagenum {
+  position: absolute;
+  right: 14px;
+  bottom: 8px;
+  font-size: 11px;
+  color: #9e9e9e;
+  font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+}
+
+.psr-empty {
+  padding: 40px;
+  color: #ddd;
+  text-align: center;
+  font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+}
+
+/* Cloned cells: neutral chrome, no selection borders or hover affordances. */
+.psr-cell {
+  border: none !important;
+  margin: 0 0 8px 0;
+}
+
+.psr-cell .cee-title-display.cee-title-empty {
+  display: none; /* the "add a title" placeholder is an editing affordance */
+}
+
+.psr-cell .CodeMirror {
+  height: auto;
+}
+
+/* Wide outputs shrink to the page rather than overflowing it. */
+.psr-slide img,
+.psr-slide .output_subarea {
+  max-width: 100% !important;
+}
+
+.psr-slide .output_subarea {
+  overflow-x: hidden;
+}
+
+/* ===== Notes and skipped cells ========================================= */
+
+.psr-tag {
+  display: inline-block;
+  margin: 0 0 4px 0;
+  padding: 1px 8px;
+  border-radius: 9px;
+  font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.psr-notes {
+  margin: 10px 0;
+  padding: 8px 12px;
+  border: 1px solid #ffe082;
+  border-left: 4px solid #ffb300;
+  border-radius: 6px;
+  background: #fff8e1;
+}
+
+.psr-notes-tag {
+  color: #8d6e00;
+  background: #ffecb3;
+}
+
+.psr-skipped {
+  margin: 10px 0;
+  padding: 8px 12px;
+  border: 1px dashed #b0bec5;
+  border-radius: 6px;
+  opacity: 0.85;
+}
+
+.psr-skip-tag {
+  color: #546e7a;
+  background: #eceff1;
+}
+
+/* ===== Print ============================================================ */
+
+@media print {
+  @page {
+    size: landscape;
+    margin: 10mm;
+  }
+
+  /* Only the slide pages exist on paper. */
+  body.psr-active > *:not(#psr-root) {
+    display: none !important;
+  }
+
+  body.psr-active {
+    overflow: visible;
+  }
+
+  body.psr-active #psr-root {
+    position: static !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+
+  .psr-toolbar {
+    display: none !important;
+  }
+
+  .psr-pages {
+    width: auto;
+    max-width: none;
+    margin: 0;
+  }
+
+  .psr-slide {
+    aspect-ratio: auto; /* let long content flow to the next sheet */
+    min-height: 92vh; /* short slides still claim their own page */
+    margin: 0;
+    padding: 8mm 10mm;
+    border-radius: 0;
+    box-shadow: none;
+    overflow: visible;
+    break-after: page;
+    page-break-after: always;
+  }
+
+  .psr-slide:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+
+  .psr-pagenum {
+    bottom: 2mm;
+    right: 4mm;
+  }
+}

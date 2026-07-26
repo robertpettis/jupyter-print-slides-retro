@@ -1,0 +1,5 @@
+{
+  "load_extensions": {
+    "print_slides_retro/main": true
+  }
+}
