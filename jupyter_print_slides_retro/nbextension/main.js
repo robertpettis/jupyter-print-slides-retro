@@ -6,8 +6,15 @@
  * reads (`slide`/`subslide` start a page; `fragment` and untagged cells join
  * the current page, fully revealed), clones the rendered DOM into a preview
  * overlay, and prints just those pages — landscape, one slide per page —
- * via the browser's print dialog. Toggles allow speaker notes and skipped
- * cells to be included.
+ * via the browser's print dialog.
+ *
+ * Each slide is scaled to fit its page: sparse slides scale UP (so handouts
+ * printed 6-per-sheet stay readable) and overfull slides reflow and scale
+ * DOWN so nothing runs off the page. pywrangling's cell tags
+ * (remove_input / slide_remove_input, remove_output / slide_remove_output,
+ * hide_prompt / slide_hide_prompt, side_by_side / slide_side_by_side) are
+ * honoured, as is the contrib "hide input" metadata. Speaker-notes and
+ * skipped cells stay excluded unless toggled on.
  */
 define([
   'require',
@@ -21,14 +28,28 @@ define([
   var ACTIVE_CLASS = 'psr-active';
   var NOTES_SETTING = 'psr:includeNotes';
   var SKIP_SETTING = 'psr:includeSkip';
+  var MAXIMIZE_SETTING = 'psr:maximize';
+  var HIDE_TAGS_SETTING = 'psr:applyHideTags';
+
+  /**
+   * Page geometry, in CSS px, chosen to fit the usable area of BOTH Letter
+   * and A4 landscape at the @page margin below (Letter: 996x756, A4:
+   * 1062x733 at 8mm). Preview and print use the same box, so the scale
+   * computed on screen is exact on paper.
+   */
+  var PAGE_W = 980;
+  var PAGE_H = 718;
+  var FIT_MIN = 0.3;
+  var FIT_MAX = 3;
 
   /* ---- Settings ----------------------------------------------------------- */
 
-  function getFlag(key) {
+  function getFlag(key, fallback) {
     try {
-      return window.localStorage.getItem(key) === 'true';
+      var raw = window.localStorage.getItem(key);
+      return raw === null ? !!fallback : raw === 'true';
     } catch (err) {
-      return false;
+      return !!fallback;
     }
   }
 
@@ -92,10 +113,42 @@ define([
     '.CodeMirror-gutter-filler'
   ].join(', ');
 
-  function cloneCell(entry) {
+  /**
+   * pywrangling display tags (both the always-active and the slide-only
+   * variants — a printout of the slideshow shows the slideshow's view), plus
+   * the contrib nbextension "hide input/output" metadata flags.
+   */
+  function displayClassesFor(cell) {
+    var meta = cell.metadata || {};
+    var tags = Array.isArray(meta.tags) ? meta.tags : [];
+    var has = function (name) {
+      return tags.indexOf(name) !== -1 || tags.indexOf('slide_' + name) !== -1;
+    };
+    var classes = [];
+    if (has('remove_input') || meta.hide_input === true) {
+      classes.push('psr-hide-input');
+    }
+    if (has('remove_output') || meta.hide_output === true) {
+      classes.push('psr-hide-output');
+    }
+    if (has('hide_prompt')) {
+      classes.push('psr-hide-prompt');
+    }
+    if (has('side_by_side')) {
+      classes.push('psr-side-by-side');
+    }
+    return classes;
+  }
+
+  function cloneCell(entry, applyHideTags) {
     var node = entry.cell.element[0].cloneNode(true);
     node.classList.remove('selected', 'jupyter-soft-selected', 'unselected');
     node.classList.add('psr-cell');
+    if (applyHideTags) {
+      displayClassesFor(entry.cell).forEach(function (cls) {
+        node.classList.add(cls);
+      });
+    }
     Array.prototype.slice
       .call(node.querySelectorAll(STRIP_SELECTORS))
       .forEach(function (el) {
@@ -130,6 +183,98 @@ define([
     return node;
   }
 
+  /* ---- Fit-to-page scaling ------------------------------------------------- */
+
+  /**
+   * Scale one slide's content to make the most of its page. The content
+   * wrapper is laid out at width (avail / s) and transformed by s, so text
+   * reflows for the chosen scale rather than merely stretching: growing s
+   * narrows the layout and magnifies it; shrinking s widens the layout and
+   * reduces it until everything fits. Binary-searched because reflowed
+   * height is not a simple function of width.
+   */
+  function fitSlide(slide, maxScale) {
+    var fit = slide.querySelector('.psr-fit');
+    if (!fit) {
+      return;
+    }
+    var style = window.getComputedStyle(slide);
+    var availW =
+      slide.clientWidth -
+      (parseFloat(style.paddingLeft) || 0) -
+      (parseFloat(style.paddingRight) || 0);
+    var availH =
+      slide.clientHeight -
+      (parseFloat(style.paddingTop) || 0) -
+      (parseFloat(style.paddingBottom) || 0);
+    if (availW <= 0 || availH <= 0) {
+      return;
+    }
+    var fits = function (s) {
+      fit.style.width = availW / s + 'px';
+      return (
+        fit.scrollWidth * s <= availW + 1 && fit.scrollHeight * s <= availH + 1
+      );
+    };
+    var scale;
+    if (fits(maxScale)) {
+      scale = maxScale;
+    } else {
+      var lo = FIT_MIN;
+      var hi = maxScale;
+      for (var i = 0; i < 9; i++) {
+        var mid = (lo + hi) / 2;
+        if (fits(mid)) {
+          lo = mid;
+        } else {
+          hi = mid;
+        }
+      }
+      scale = lo;
+    }
+    fit.style.width = availW / scale + 'px';
+    fit.style.transform = 'scale(' + scale.toFixed(4) + ')';
+  }
+
+  function fitAll() {
+    if (!pagesEl) {
+      return;
+    }
+    var maxScale = getFlag(MAXIMIZE_SETTING, true) ? FIT_MAX : 1;
+    Array.prototype.slice
+      .call(pagesEl.querySelectorAll('.psr-slide'))
+      .forEach(function (slide) {
+        fitSlide(slide, maxScale);
+      });
+  }
+
+  var refitTimer = 0;
+
+  function scheduleRefit() {
+    if (refitTimer) {
+      window.clearTimeout(refitTimer);
+    }
+    refitTimer = window.setTimeout(function () {
+      refitTimer = 0;
+      fitAll();
+    }, 150);
+  }
+
+  /** Images that finish loading after the measurement change the fit. */
+  function watchImages() {
+    if (!pagesEl) {
+      return;
+    }
+    Array.prototype.slice
+      .call(pagesEl.querySelectorAll('img'))
+      .forEach(function (img) {
+        if (!img.complete) {
+          img.addEventListener('load', scheduleRefit);
+          img.addEventListener('error', scheduleRefit);
+        }
+      });
+  }
+
   /* ---- Preview overlay ----------------------------------------------------- */
 
   var root = null;
@@ -142,6 +287,10 @@ define([
     }
     document.removeEventListener('keydown', onKeydown, true);
     onKeydown = null;
+    if (refitTimer) {
+      window.clearTimeout(refitTimer);
+      refitTimer = 0;
+    }
     root.remove();
     root = null;
     pagesEl = null;
@@ -154,14 +303,21 @@ define([
       return;
     }
     pagesEl.textContent = '';
-    var pages = buildPages(getFlag(NOTES_SETTING), getFlag(SKIP_SETTING));
+    var applyHideTags = getFlag(HIDE_TAGS_SETTING, true);
+    var pages = buildPages(
+      getFlag(NOTES_SETTING, false),
+      getFlag(SKIP_SETTING, false)
+    );
     var total = pages.length;
     pages.forEach(function (page, index) {
       var slide = document.createElement('div');
       slide.className = 'psr-slide';
+      var fit = document.createElement('div');
+      fit.className = 'psr-fit';
       page.cells.forEach(function (entry) {
-        slide.appendChild(cloneCell(entry));
+        fit.appendChild(cloneCell(entry, applyHideTags));
       });
+      slide.appendChild(fit);
       var num = document.createElement('div');
       num.className = 'psr-pagenum';
       num.textContent = index + 1 + ' / ' + total;
@@ -171,17 +327,21 @@ define([
     if (!total) {
       var empty = document.createElement('div');
       empty.className = 'psr-empty';
-      empty.textContent = 'No slides to print — nothing is visible with the current toggles.';
+      empty.textContent =
+        'No slides to print — nothing is visible with the current toggles.';
       pagesEl.appendChild(empty);
     }
+    // Fit once layout has settled, and again as stray images arrive.
+    window.requestAnimationFrame(fitAll);
+    watchImages();
   }
 
-  function makeToggle(labelText, key) {
+  function makeToggle(labelText, key, fallback) {
     var label = document.createElement('label');
     label.className = 'psr-toggle';
     var box = document.createElement('input');
     box.type = 'checkbox';
-    box.checked = getFlag(key);
+    box.checked = getFlag(key, fallback);
     box.addEventListener('change', function () {
       setFlag(key, box.checked);
       rebuild();
@@ -218,8 +378,12 @@ define([
     var spacer = document.createElement('span');
     spacer.className = 'psr-spacer';
     toolbar.appendChild(title);
-    toolbar.appendChild(makeToggle('Include speaker notes', NOTES_SETTING));
-    toolbar.appendChild(makeToggle('Include skipped cells', SKIP_SETTING));
+    toolbar.appendChild(makeToggle('Maximize content size', MAXIMIZE_SETTING, true));
+    toolbar.appendChild(
+      makeToggle('Apply hide-input/output tags', HIDE_TAGS_SETTING, true)
+    );
+    toolbar.appendChild(makeToggle('Include speaker notes', NOTES_SETTING, false));
+    toolbar.appendChild(makeToggle('Include skipped cells', SKIP_SETTING, false));
     toolbar.appendChild(spacer);
     toolbar.appendChild(
       makeButton('Print / Save as PDF', 'psr-btn-primary', function () {

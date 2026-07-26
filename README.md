@@ -22,13 +22,27 @@ slideshow**:
   the current page (fragments fully revealed, as at the end of a slide).
 - The live, rendered notebook DOM is cloned, so plots, images, MathJax and
   syntax highlighting appear exactly as on screen.
+- Every slide is **scaled to fit its page**: sparse slides scale up (capped
+  at 3×) so handouts printed 6-per-sheet stay readable, and overfull slides
+  reflow and scale down so nothing runs off the page. The "Maximize content
+  size" toggle (on by default) controls the scaling-up half; scaling down to
+  fit always applies.
+- **Hide-input/output tags are honoured** ("Apply hide-input/output tags"
+  toggle, on by default): pywrangling's cell tags — `remove_input`,
+  `remove_output`, `hide_prompt`, `side_by_side` and their `slide_*`
+  slideshow-only variants — plus the contrib nbextension's
+  `hide_input`/`hide_output` metadata. Tags are read straight from cell
+  metadata, so this works whether or not `apply_cell_tags()` ran this
+  session.
 - A preview opens first, with toggles to **include speaker notes** (shown in
   a labelled notes box on their slide's page) and **include skipped cells**
   (shown with a "skipped" tag). Both are off by default, matching what the
-  audience sees; both preferences persist in `localStorage`.
+  audience sees. All four toggle preferences persist in `localStorage`.
 - **Print / Save as PDF** opens the browser print dialog scoped to the slide
   pages — landscape, one slide per page. Choose "Save as PDF" as the printer
-  to get the file.
+  to get the file. The page box is sized to fit both Letter and A4 landscape,
+  and preview and paper use identical geometry, so what you preview is what
+  prints.
 
 ## Install
 
@@ -59,9 +73,10 @@ pip uninstall jupyter-print-slides-retro
 
 - Run the notebook first: the print view clones what is currently rendered,
   so un-executed cells print without their outputs.
-- In the preview, `Esc` (or the Close button) returns to the notebook.
-- Content that genuinely doesn't fit one printed page flows onto the next
-  page rather than being clipped mid-line.
+- In the preview, `Esc` (or the Close button) returns to the notebook, and
+  `Ctrl+P` prints the slides rather than the notebook page.
+- For 6-slides-per-sheet handouts, print with "Maximize content size" on and
+  pick "6 pages per sheet" in the browser print dialog.
 
 ## License
 

@@ -21,7 +21,7 @@ with open(os.path.join(HERE, "README.md"), encoding="utf-8") as f:
 
 setup(
     name="jupyter-print-slides-retro",
-    version="0.1.0",
+    version="0.2.0",
     description=(
         "Print a notebook's RISE slideshow to PDF (one slide per page) from "
         "classic Jupyter Notebook 6 (legacy RISE environments)."

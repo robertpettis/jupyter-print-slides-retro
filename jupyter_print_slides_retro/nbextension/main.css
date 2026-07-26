@@ -1,4 +1,9 @@
-/* print_slides_retro — preview overlay and print layout. */
+/* print_slides_retro — preview overlay and print layout.
+ *
+ * The slide page is a fixed 980x718 CSS-px box in BOTH the preview and the
+ * printed output (it fits the usable area of Letter and A4 landscape at the
+ * 8mm @page margin), so the fit-to-page scale computed on screen is exact
+ * on paper. */
 
 /* ===== Preview overlay (screen) ======================================== */
 
@@ -20,13 +25,14 @@ body.psr-active {
   z-index: 2;
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 16px;
   padding: 10px 18px;
   background: #23262b;
   color: #e8e8e8;
   font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
   font-size: 13px;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  flex-wrap: wrap;
 }
 
 .psr-title {
@@ -46,6 +52,7 @@ body.psr-active {
   font-weight: 400;
   cursor: pointer;
   user-select: none;
+  white-space: nowrap;
 }
 
 .psr-toggle input[type='checkbox'] {
@@ -80,21 +87,27 @@ body.psr-active {
 /* ===== Slide pages ====================================================== */
 
 .psr-pages {
-  width: 1040px;
-  max-width: 94vw;
+  width: 980px;
   margin: 28px auto 60px;
 }
 
 .psr-slide {
   position: relative;
   box-sizing: border-box;
-  aspect-ratio: 4 / 3; /* grows if content overflows; matches RISE default */
-  padding: 30px 40px 34px;
+  width: 980px;
+  height: 718px;
+  padding: 26px 32px 30px;
   margin-bottom: 26px;
   background: #fff;
   border-radius: 3px;
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
   overflow: hidden;
+}
+
+/* Content wrapper: laid out at (available / scale) width, then transformed
+ * by scale, so text reflows for the chosen magnification. */
+.psr-fit {
+  transform-origin: top left;
 }
 
 .psr-pagenum {
@@ -127,7 +140,7 @@ body.psr-active {
   height: auto;
 }
 
-/* Wide outputs shrink to the page rather than overflowing it. */
+/* Wide outputs shrink to the layout width rather than overflowing it. */
 .psr-slide img,
 .psr-slide .output_subarea {
   max-width: 100% !important;
@@ -135,6 +148,42 @@ body.psr-active {
 
 .psr-slide .output_subarea {
   overflow-x: hidden;
+}
+
+/* ===== Hide-input/output tags (pywrangling + contrib hide_input) ======== */
+
+.psr-cell.psr-hide-input > .input,
+.psr-cell.psr-hide-input > .inner_cell > .input_area {
+  display: none !important;
+}
+
+.psr-cell.psr-hide-output > .output_wrapper {
+  display: none !important;
+}
+
+.psr-cell.psr-hide-prompt .prompt,
+.psr-cell.psr-hide-prompt .input_prompt,
+.psr-cell.psr-hide-prompt .output_prompt {
+  display: none !important;
+}
+
+.psr-cell.psr-side-by-side {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: flex-start !important;
+}
+
+.psr-cell.psr-side-by-side > .input {
+  flex: 1 1 48% !important;
+  min-width: 0 !important;
+  max-width: 50% !important;
+}
+
+.psr-cell.psr-side-by-side > .output_wrapper {
+  flex: 1 1 48% !important;
+  min-width: 0 !important;
+  max-width: 50% !important;
 }
 
 /* ===== Notes and skipped cells ========================================= */
@@ -183,7 +232,7 @@ body.psr-active {
 @media print {
   @page {
     size: landscape;
-    margin: 10mm;
+    margin: 8mm;
   }
 
   /* Only the slide pages exist on paper. */
@@ -207,18 +256,14 @@ body.psr-active {
 
   .psr-pages {
     width: auto;
-    max-width: none;
     margin: 0;
   }
 
+  /* Same 980x718 box as the preview — the computed scale stays exact. */
   .psr-slide {
-    aspect-ratio: auto; /* let long content flow to the next sheet */
-    min-height: 92vh; /* short slides still claim their own page */
-    margin: 0;
-    padding: 8mm 10mm;
+    margin: 0 auto;
     border-radius: 0;
     box-shadow: none;
-    overflow: visible;
     break-after: page;
     page-break-after: always;
   }
@@ -229,7 +274,7 @@ body.psr-active {
   }
 
   .psr-pagenum {
-    bottom: 2mm;
-    right: 4mm;
+    bottom: 4px;
+    right: 8px;
   }
 }
